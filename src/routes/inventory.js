@@ -1,8 +1,13 @@
+import path from 'node:path';
 import express from 'express';
 import { pool } from '../db.js';
-import { methodNotAllowed, requireContentType } from '../errors.js';
+import { HttpError, methodNotAllowed, requireContentType } from '../errors.js';
 import { toItemJson, validateName, validateDescription, findItemOr404 } from '../items.js';
 import { uploadPhoto, savePhoto, deletePhoto } from '../photos.js';
+
+// Поля, які клієнт може змінити через PATCH, і поля, які формує лише сервер
+const EDITABLE_FIELDS = ['name', 'description'];
+const SERVER_FIELDS = ['id', 'photoUrl', 'createdAt', 'updatedAt'];
 
 // Маршрути ресурсу «річ»: /inventory, /inventory/{id}, /inventory/{id}/photo.
 // photoDir — директорія, де лежать файли фото.
@@ -50,6 +55,58 @@ export function inventoryRouter({ photoDir }) {
     res.json(toItemJson(req.item, req));
   }
 
+  // PATCH /inventory/{id} — зміна назви та/або опису (тіло application/json)
+  async function updateItem(req, res) {
+    const changes = req.body;
+    if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) {
+      throw new HttpError(400, "Тіло запиту має бути JSON-об'єктом");
+    }
+    for (const field of Object.keys(changes)) {
+      if (SERVER_FIELDS.includes(field)) {
+        throw new HttpError(400, `Поле ${field} формує сервер, його не можна змінити`);
+      }
+      if (!EDITABLE_FIELDS.includes(field)) {
+        throw new HttpError(400, `Невідоме поле ${field}; змінити можна лише name і description`);
+      }
+    }
+    if (Object.keys(changes).length === 0) {
+      throw new HttpError(400, 'Передайте хоча б одне з полів: name, description');
+    }
+    // null означає «не змінювати»: COALESCE у запиті тоді лишає старе значення
+    const name = 'name' in changes ? validateName(changes.name) : null;
+    const description = 'description' in changes ? validateDescription(changes.description) : null;
+    const { rows } = await pool.query(
+      `UPDATE items
+       SET name = COALESCE($2, name),
+           description = COALESCE($3, description),
+           updated_at = now()
+       WHERE id = $1
+       RETURNING *`,
+      [req.item.id, name, description],
+    );
+    res.json(toItemJson(rows[0], req));
+  }
+
+  // GET /inventory/{id}/photo — саме фото речі
+  function sendPhoto(req, res, next) {
+    const { photo_filename: filename, photo_mime: mime } = req.item;
+    if (!filename) {
+      throw new HttpError(404, `У речі ${req.item.id} ще немає фото`);
+    }
+    // Content-Type — справжній тип зображення, визначений під час завантаження:
+    // за ним браузер показує фото на сторінці, а не пропонує завантажити файл.
+    // nosniff забороняє браузеру вгадувати тип за вмістом.
+    const options = {
+      lastModified: false,
+      headers: { 'Content-Type': mime, 'X-Content-Type-Options': 'nosniff' },
+    };
+    res.sendFile(path.join(photoDir, filename), options, (err) => {
+      if (err) {
+        next(err.code === 'ENOENT' ? new HttpError(404, `Файл фото речі ${req.item.id} не знайдено`) : err);
+      }
+    });
+  }
+
   // Таблиця маршрутів: для кожного шляху — дозволені методи,
   // а останнім .all() відповідає 405 на всі інші
   router.route('/inventory')
@@ -59,6 +116,11 @@ export function inventoryRouter({ photoDir }) {
 
   router.route('/inventory/:id')
     .get(loadItem, getItem)
+    .patch(requireContentType('application/json'), loadItem, express.json(), updateItem)
+    .all(methodNotAllowed);
+
+  router.route('/inventory/:id/photo')
+    .get(loadItem, sendPhoto)
     .all(methodNotAllowed);
 
   return router;
