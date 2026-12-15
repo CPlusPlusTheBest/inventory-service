@@ -107,6 +107,34 @@ export function inventoryRouter({ photoDir }) {
     });
   }
 
+  // PUT /inventory/{id}/photo — заміна фото (тіло multipart/form-data з файлом photo)
+  async function replacePhoto(req, res) {
+    if (!req.file) {
+      throw new HttpError(400, 'Файл фото не передано (очікується поле photo)');
+    }
+    const photo = await savePhoto(photoDir, req.file.buffer);
+    let result;
+    try {
+      result = await pool.query(
+        `UPDATE items
+         SET photo_filename = $2, photo_mime = $3, updated_at = now()
+         WHERE id = $1
+         RETURNING *`,
+        [req.item.id, photo.filename, photo.mime],
+      );
+    } catch (err) {
+      await deletePhoto(photoDir, photo.filename);
+      throw err;
+    }
+    // Нове фото вже записане в базу — старий файл більше не потрібен
+    const oldFilename = req.item.photo_filename;
+    if (oldFilename) {
+      await deletePhoto(photoDir, oldFilename);
+    }
+    // 200 — фото замінено; 201 — фото раніше не було, тепер воно створене
+    res.status(oldFilename ? 200 : 201).json(toItemJson(result.rows[0], req));
+  }
+
   // Таблиця маршрутів: для кожного шляху — дозволені методи,
   // а останнім .all() відповідає 405 на всі інші
   router.route('/inventory')
@@ -121,6 +149,7 @@ export function inventoryRouter({ photoDir }) {
 
   router.route('/inventory/:id/photo')
     .get(loadItem, sendPhoto)
+    .put(requireContentType('multipart/form-data'), loadItem, uploadPhoto, replacePhoto)
     .all(methodNotAllowed);
 
   return router;
