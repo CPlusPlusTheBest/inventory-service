@@ -1,0 +1,486 @@
+openapi: 3.0.3
+info:
+  title: Сервіс інвентаризації
+  version: 1.0.0
+  description: |
+    Облік речей: назва, опис і фото. Лабораторна робота № 7.
+
+    **Помилки.** Усі помилки мають однакове тіло `Error`:
+    `{ "status": 404, "error": "Not Found", "message": "..." }`.
+
+    **405 Method Not Allowed.** Запит до шляху з цієї документації методом, якого для нього немає,
+    отримує `405`, тіло `Error` і заголовок `Allow` зі списком дозволених методів.
+
+    **HEAD** працює для кожного `GET`: той самий код і заголовки, але без тіла.
+
+    **404** — для шляху, якого немає в документації. **500** — непередбачена помилка сервера,
+    наприклад недоступна база. Сервер не надсилає `ETag` і `Last-Modified`, тож відповіді `304` не буває.
+
+    `/docs` без скісної риски в кінці переадресовує (`301`) на `/docs/`.
+servers:
+  - url: /
+tags:
+  - name: Речі
+    description: колекція речей і окрема річ
+  - name: Фото
+    description: фото речі — окремий підресурс
+  - name: Пошук
+    description: обробник форми пошуку
+  - name: Форми
+    description: HTML-форми, які віддає сервер
+  - name: Документація
+
+paths:
+  /inventory:
+    get:
+      tags: [Речі]
+      summary: Перелік усіх речей
+      operationId: listItems
+      responses:
+        '200':
+          description: Масив речей, упорядкований за id; порожній, якщо речей немає
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Item'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Речі]
+      summary: Зареєструвати річ
+      description: Тіло — `multipart/form-data`, як надсилає форма реєстрації. Фото необов'язкове.
+      operationId: createItem
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                  description: назва; не порожня після обрізання пробілів
+                  example: Проєктор Epson EB-X41
+                description:
+                  type: string
+                  maxLength: 2000
+                  description: опис; без нього зберігається порожній рядок
+                  example: Аудиторія 214
+                photo:
+                  type: string
+                  format: binary
+                  description: зображення JPEG, PNG, GIF або WebP до 5 МБ; тип визначається за вмістом файлу
+      responses:
+        '201':
+          description: Річ зареєстровано
+          headers:
+            Location:
+              description: адреса нової речі
+              schema:
+                type: string
+                example: /inventory/1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          description: >-
+            Немає назви, назва порожня або задовга; опис задовгий; файл не є зображенням;
+            файл передано не в полі photo або файлів кілька; пошкоджене multipart-тіло
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          $ref: '#/components/responses/PhotoTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /inventory/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [Речі]
+      summary: Інформація про річ
+      operationId: getItem
+      responses:
+        '200':
+          description: Річ знайдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '404':
+          $ref: '#/components/responses/ItemNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Речі]
+      summary: Змінити назву та/або опис
+      description: Змінюються лише передані поля. Інші поля, зокрема ті, що формує сервер, дають 400.
+      operationId: updateItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemPatch'
+            examples:
+              description:
+                summary: Змінити лише опис
+                value:
+                  description: Аудиторія 301
+              both:
+                summary: Змінити назву й опис
+                value:
+                  name: Проєктор Epson EB-X51
+                  description: Аудиторія 301
+      responses:
+        '200':
+          description: Дані змінено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          description: >-
+            Тіло не є коректним JSON-об'єктом; немає жодного з полів name, description;
+            є інше поле; назва чи опис не відповідають правилам
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/ItemNotFound'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Речі]
+      summary: Видалити річ
+      description: Видаляє річ разом із файлом її фото.
+      operationId: deleteItem
+      responses:
+        '204':
+          description: Річ видалено; тіла немає
+        '404':
+          $ref: '#/components/responses/ItemNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /inventory/{id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [Фото]
+      summary: Отримати фото речі
+      description: Відповідь — саме зображення з його справжнім типом, тож браузер показує його на сторінці.
+      operationId: getPhoto
+      responses:
+        '200':
+          description: Файл фото
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Речі з таким id немає або в неї ще немає фото
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Фото]
+      summary: Замінити фото речі
+      description: Старий файл фото видаляється. Якщо фото раніше не було, воно створюється.
+      operationId: replacePhoto
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo:
+                  type: string
+                  format: binary
+                  description: зображення JPEG, PNG, GIF або WebP до 5 МБ
+      responses:
+        '200':
+          description: Фото замінено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '201':
+          description: У речі не було фото, тепер воно є
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '400':
+          description: >-
+            Файл не передано; файл не є зображенням; файл не в полі photo або файлів кілька;
+            пошкоджене multipart-тіло
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/ItemNotFound'
+        '413':
+          $ref: '#/components/responses/PhotoTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /search:
+    post:
+      tags: [Пошук]
+      summary: Знайти річ за ідентифікатором (форма пошуку)
+      description: Тіло — `application/x-www-form-urlencoded`, як надсилає форма пошуку.
+      operationId: searchItem
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                  description: ідентифікатор речі
+                  example: '1'
+                includePhoto:
+                  type: string
+                  enum: ['on', 'true', '1']
+                  description: >-
+                    додати до результату photoUrl; браузер надсилає on, коли прапорець увімкнено,
+                    і не надсилає поле, коли вимкнено
+      responses:
+        '200':
+          description: Річ знайдено; поле photoUrl є лише тоді, коли увімкнено includePhoto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '400':
+          description: Поле id не передано або воно порожнє
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/ItemNotFound'
+        '413':
+          $ref: '#/components/responses/BodyTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /RegisterForm.html:
+    get:
+      tags: [Форми]
+      summary: Форма реєстрації речі
+      operationId: getRegisterForm
+      responses:
+        '200':
+          $ref: '#/components/responses/HtmlPage'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /SearchForm.html:
+    get:
+      tags: [Форми]
+      summary: Форма пошуку речі
+      operationId: getSearchForm
+      responses:
+        '200':
+          $ref: '#/components/responses/HtmlPage'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /docs/:
+    get:
+      tags: [Документація]
+      summary: Ця сторінка Swagger UI
+      operationId: getDocs
+      responses:
+        '200':
+          $ref: '#/components/responses/HtmlPage'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    ItemId:
+      name: id
+      in: path
+      required: true
+      description: ідентифікатор речі; значення, що не є цілим додатним числом, дає 404
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        example: 1
+
+  schemas:
+    Item:
+      type: object
+      required: [id, name, description, photoUrl, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          readOnly: true
+          description: унікальний ідентифікатор; призначає сервер
+          example: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Проєктор Epson EB-X41
+        description:
+          type: string
+          maxLength: 2000
+          description: може бути порожнім
+          example: Аудиторія 214
+        photoUrl:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
+          description: повна адреса фото; null, якщо фото ще немає
+          example: http://localhost:3000/inventory/1/photo
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: коли річ зареєстровано
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: коли назву, опис або фото змінено востаннє
+
+    SearchResult:
+      description: Те саме, що Item, але поле photoUrl є лише з увімкненим includePhoto
+      type: object
+      required: [id, name, description, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Проєктор Epson EB-X41
+        description:
+          type: string
+          example: Аудиторія 214
+        photoUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: http://localhost:3000/inventory/1/photo
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ItemPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      description: Хоча б одне з полів; інші поля не допускаються
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+
+    Error:
+      type: object
+      required: [status, error, message]
+      properties:
+        status:
+          type: integer
+          description: код стану HTTP
+          example: 404
+        error:
+          type: string
+          description: стандартна назва коду стану
+          example: Not Found
+        message:
+          type: string
+          description: пояснення для людини
+          example: Річ з ідентифікатором 42 не знайдено
+
+  responses:
+    HtmlPage:
+      description: HTML-сторінка
+      content:
+        text/html:
+          schema:
+            type: string
+    ItemNotFound:
+      description: Речі з таким id немає
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PhotoTooLarge:
+      description: Фото більше 5 МБ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BodyTooLarge:
+      description: Тіло запиту більше 100 КБ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMediaType:
+      description: Тіло запиту не в тому форматі (Content-Type)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Непередбачена помилка сервера, наприклад недоступна база
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
