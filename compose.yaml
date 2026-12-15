@@ -28,9 +28,13 @@ services:
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+    # Сервер запускає nodemon (встановлений як залежність для розробки):
+    # він перезапускає node, щойно змінюється файл у src.
+    # --inspect=0.0.0.0:9229 вмикає інспектор Node.js для відлагодження в Chrome.
     # Аргументи командного рядка підставляються з .env
     command:
-      - node
+      - node_modules/.bin/nodemon
+      - --inspect=0.0.0.0:9229
       - src/main.js
       - --host
       - ${SERVER_HOST:?задай SERVER_HOST у файлі .env}
@@ -41,9 +45,17 @@ services:
     ports:
       # порт_на_комп'ютері:порт_у_контейнері
       - ${SERVER_PORT}:${SERVER_PORT}
+      # Порт інспектора — лише для цього комп'ютера (127.0.0.1), не для мережі
+      - 127.0.0.1:${DEBUG_PORT:?задай DEBUG_PORT у файлі .env}:9229
     volumes:
       # Іменований том для фото: файли переживають перезапуск контейнера
       - photos:/data
+      # Прив'язані томи (bind mount): код і форми з диска видно в контейнері,
+      # тож зміни підхоплюються без перезбирання образу
+      - ./src:/app/src
+      - ./public:/app/public
+    # Мінімальний init-процес у контейнері: передає сигнали зупинки до nodemon і node
+    init: true
     depends_on:
       # Сервер стартує лише тоді, коли healthcheck бази пройшов успішно
       db:
