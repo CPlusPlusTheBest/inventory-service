@@ -9,6 +9,12 @@ import { uploadPhoto, savePhoto, deletePhoto } from '../photos.js';
 export function inventoryRouter({ photoDir }) {
   const router = express.Router();
 
+  // GET /inventory — перелік усіх речей
+  async function listItems(req, res) {
+    const { rows } = await pool.query('SELECT * FROM items ORDER BY id');
+    res.json(rows.map((row) => toItemJson(row, req)));
+  }
+
   // POST /inventory — реєстрація речі (тіло multipart/form-data: name, description, photo)
   async function createItem(req, res) {
     const name = validateName(req.body.name);
@@ -36,6 +42,7 @@ export function inventoryRouter({ photoDir }) {
   // Таблиця маршрутів: для кожного шляху — дозволені методи,
   // а останнім .all() відповідає 405 на всі інші
   router.route('/inventory')
+    .get(listItems)
     .post(requireContentType('multipart/form-data'), uploadPhoto, createItem)
     .all(methodNotAllowed);
 
