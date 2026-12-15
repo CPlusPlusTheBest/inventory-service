@@ -17,5 +17,8 @@
   "bugs": {
     "url": "https://github.com/CPlusPlusTheBest/inventory-service/issues"
   },
-  "homepage": "https://github.com/CPlusPlusTheBest/inventory-service#readme"
+  "homepage": "https://github.com/CPlusPlusTheBest/inventory-service#readme",
+  "dependencies": {
+    "commander": "^15.1.0"
+  }
 }
