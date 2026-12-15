@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      # Значення беруться з файлу .env; ${...:?текст} зупиняє запуск, якщо змінну не задано
+      POSTGRES_DB: ${DB_NAME:?задай DB_NAME у файлі .env}
+      POSTGRES_USER: ${DB_USER:?задай DB_USER у файлі .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?задай DB_PASSWORD у файлі .env}
+    volumes:
+      # Іменований том: дані бази переживають перезапуск і видалення контейнера
+      - pgdata:/var/lib/postgresql
+      # Скрипт ініціалізації: створює таблицю під час першого запуску
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # База вважається готовою, коли приймає з'єднання по TCP
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
