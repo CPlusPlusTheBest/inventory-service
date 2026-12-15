@@ -21,5 +21,9 @@ export function formsRouter() {
     .get(sendForm('RegisterForm.html'))
     .all(methodNotAllowed);
 
+  router.route('/SearchForm.html')
+    .get(sendForm('SearchForm.html'))
+    .all(methodNotAllowed);
+
   return router;
 }

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>Пошук речі</title>
+</head>
+<body>
+  <h1>Пошук речі</h1>
+
+  <form action="/search" method="post" enctype="application/x-www-form-urlencoded">
+    <label for="id">Ідентифікатор:</label>
+    <input type="number" id="id" name="id" min="1" step="1" required>
+    <input type="checkbox" id="includePhoto" name="includePhoto">
+    <label for="includePhoto">Додати посилання на фото</label>
+    <button type="submit">Знайти</button>
+  </form>
+
+  <p><a href="/RegisterForm.html">Реєстрація речі</a> · <a href="/inventory">Усі речі (JSON)</a> · <a href="/docs/">Документація API</a></p>
+</body>
+</html>
