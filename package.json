@@ -1,0 +1,21 @@
+{
+  "name": "inventory-service",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CPlusPlusTheBest/inventory-service.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/CPlusPlusTheBest/inventory-service/issues"
+  },
+  "homepage": "https://github.com/CPlusPlusTheBest/inventory-service#readme"
+}
