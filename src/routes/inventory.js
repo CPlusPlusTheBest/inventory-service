@@ -1,7 +1,7 @@
 import express from 'express';
 import { pool } from '../db.js';
 import { methodNotAllowed, requireContentType } from '../errors.js';
-import { toItemJson, validateName, validateDescription } from '../items.js';
+import { toItemJson, validateName, validateDescription, findItemOr404 } from '../items.js';
 import { uploadPhoto, savePhoto, deletePhoto } from '../photos.js';
 
 // Маршрути ресурсу «річ»: /inventory, /inventory/{id}, /inventory/{id}/photo.
@@ -39,11 +39,26 @@ export function inventoryRouter({ photoDir }) {
     }
   }
 
+  // Middleware для шляхів з {id}: знаходить річ і кладе її в req.item; якщо речі немає — 404
+  async function loadItem(req, res, next) {
+    req.item = await findItemOr404(req.params.id);
+    next();
+  }
+
+  // GET /inventory/{id} — інформація про одну річ
+  function getItem(req, res) {
+    res.json(toItemJson(req.item, req));
+  }
+
   // Таблиця маршрутів: для кожного шляху — дозволені методи,
   // а останнім .all() відповідає 405 на всі інші
   router.route('/inventory')
     .get(listItems)
     .post(requireContentType('multipart/form-data'), uploadPhoto, createItem)
+    .all(methodNotAllowed);
+
+  router.route('/inventory/:id')
+    .get(loadItem, getItem)
     .all(methodNotAllowed);
 
   return router;
