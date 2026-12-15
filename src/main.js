@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Command, InvalidArgumentError } from 'commander';
+import express from 'express';
 
 // Перевіряє значення --port: ціле число від 1 до 65535.
 // Повертає число, бо commander передає значення як рядок.
@@ -34,4 +35,18 @@ const photoDirPath = path.resolve(photoDir);
 // і не дає помилки, якщо директорія вже існує.
 fs.mkdirSync(photoDirPath, { recursive: true });
 
-console.log(`Адреса: ${host}, порт: ${port}, директорія для фото: ${photoDirPath}`);
+const app = express();
+
+// Маршрути з'являться в Частині 3. Поки що на будь-який запит
+// Express відповідає стандартною сторінкою 404 «Cannot GET /...».
+
+// В Express 5 функція з app.listen отримує помилку, якщо сервер не запустився:
+// наприклад, порт уже зайнятий іншою програмою.
+app.listen(port, host, (error) => {
+  if (error) {
+    console.error(`Не вдалося запустити сервер на ${host}:${port}: ${error.message}`);
+    process.exit(1);
+  }
+  console.log(`Сервер працює на http://${host}:${port}`);
+  console.log(`Директорія для фото: ${photoDirPath}`);
+});
