@@ -1,7 +1,11 @@
+// Має бути першим імпортом: додає змінні з файлу .env у process.env
+// ще до того, як інші модулі (зокрема db.js) їх прочитають.
+import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Command, InvalidArgumentError } from 'commander';
 import express from 'express';
+import { pool } from './db.js';
 
 // Перевіряє значення --port: ціле число від 1 до 65535.
 // Повертає число, бо commander передає значення як рядок.
@@ -34,6 +38,15 @@ const photoDirPath = path.resolve(photoDir);
 // recursive: true створює й усі відсутні батьківські директорії
 // і не дає помилки, якщо директорія вже існує.
 fs.mkdirSync(photoDirPath, { recursive: true });
+
+// Перевіряємо з'єднання з базою ще до запуску сервера
+try {
+  const { rows } = await pool.query('SELECT count(*) AS count FROM items');
+  console.log(`Підключено до PostgreSQL (${process.env.DB_HOST}:${process.env.DB_PORT}/${process.env.DB_NAME}), речей у базі: ${rows[0].count}`);
+} catch (err) {
+  console.error(`Не вдалося підключитися до бази даних: ${err.message}`);
+  process.exit(1);
+}
 
 const app = express();
 

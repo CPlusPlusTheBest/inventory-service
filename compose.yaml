@@ -21,6 +21,13 @@ services:
   server:
     # Образ збирається з Dockerfile у цій самій директорії
     build: .
+    # Налаштування підключення до бази (з .env) потрапляють у змінні середовища контейнера
+    environment:
+      DB_HOST: ${DB_HOST:?задай DB_HOST у файлі .env}
+      DB_PORT: ${DB_PORT:?задай DB_PORT у файлі .env}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
     # Аргументи командного рядка підставляються з .env
     command:
       - node
