@@ -87,6 +87,17 @@ export function inventoryRouter({ photoDir }) {
     res.json(toItemJson(rows[0], req));
   }
 
+  // DELETE /inventory/{id} — видалення речі разом із файлом її фото
+  async function deleteItem(req, res) {
+    // RETURNING повертає ім'я файлу фото з рядка, який щойно видалили
+    const { rows } = await pool.query('DELETE FROM items WHERE id = $1 RETURNING photo_filename', [req.item.id]);
+    // Запису в базі вже немає — видаляємо і файл фото, якщо він був
+    if (rows[0]?.photo_filename) {
+      await deletePhoto(photoDir, rows[0].photo_filename);
+    }
+    res.status(204).end();
+  }
+
   // GET /inventory/{id}/photo — саме фото речі
   function sendPhoto(req, res, next) {
     const { photo_filename: filename, photo_mime: mime } = req.item;
@@ -145,6 +156,7 @@ export function inventoryRouter({ photoDir }) {
   router.route('/inventory/:id')
     .get(loadItem, getItem)
     .patch(requireContentType('application/json'), loadItem, express.json(), updateItem)
+    .delete(loadItem, deleteItem)
     .all(methodNotAllowed);
 
   router.route('/inventory/:id/photo')
