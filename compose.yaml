@@ -18,5 +18,30 @@ services:
       timeout: 3s
       retries: 10
 
+  server:
+    # Образ збирається з Dockerfile у цій самій директорії
+    build: .
+    # Аргументи командного рядка підставляються з .env
+    command:
+      - node
+      - src/main.js
+      - --host
+      - ${SERVER_HOST:?задай SERVER_HOST у файлі .env}
+      - --port
+      - ${SERVER_PORT:?задай SERVER_PORT у файлі .env}
+      - --photo-dir
+      - ${PHOTO_DIR:?задай PHOTO_DIR у файлі .env}
+    ports:
+      # порт_на_комп'ютері:порт_у_контейнері
+      - ${SERVER_PORT}:${SERVER_PORT}
+    volumes:
+      # Іменований том для фото: файли переживають перезапуск контейнера
+      - photos:/data
+    depends_on:
+      # Сервер стартує лише тоді, коли healthcheck бази пройшов успішно
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  photos:
