@@ -66,18 +66,6 @@ node src/main.js --host <адреса> --port <порт> --photo-dir <шлях>
 
 Усі три параметри обов'язкові. У Docker їх підставляє `compose.yaml` зі значень у `.env`.
 
-## Структура проєкту
-
-```
-├── db/init.sql      скрипт ініціалізації бази (таблиця items)
-├── src/
-│   ├── main.js      точка входу: аргументи, підключення до бази, запуск сервера
-│   └── db.js        пул з'єднань з PostgreSQL
-├── .env.sample      зразок налаштувань
-├── compose.yaml     сервіси db і server
-└── Dockerfile       образ сервера
-```
-
 ## API
 
 Базова адреса: `http://localhost:3000`. Інтерактивна документація: `/docs/`.
@@ -215,3 +203,62 @@ node src/main.js --host <адреса> --port <порт> --photo-dir <шлях>
 - `/docs` без скісної риски в кінці переадресовує на `/docs/` кодом `301 Moved Permanently`.
 - `500 Internal Server Error` з тілом `Error` — непередбачена помилка сервера, наприклад недоступна база.
 - Сервер не надсилає заголовків `ETag` і `Last-Modified`, тож відповіді `304 Not Modified` не буває.
+
+## Що відкрити в браузері
+
+- http://localhost:3000/RegisterForm.html — форма реєстрації речі
+- http://localhost:3000/SearchForm.html — форма пошуку речі
+- http://localhost:3000/inventory — усі речі (JSON)
+- http://localhost:3000/docs/ — документація Swagger UI
+
+## Розробка
+
+Сервер у контейнері запускає **nodemon**. Папки `src/` і `public/` підключені в контейнер прив'язаними томами (bind mount), тож після збереження файлу сервер перезапускається сам, без `docker compose up --build`. Журнал сервера: `docker compose logs -f server`.
+
+**Відлагодження в Chrome.** Node.js працює з інспектором (`--inspect`), а порт `DEBUG_PORT` (9229) відкрито лише для цього комп'ютера. Відкрийте `chrome://inspect` → **Open dedicated DevTools for Node**, у вкладці **Sources** відкрийте файл з `/app/src` і поставте точку зупинки. Поки сервер стоїть на точці зупинки, він не відповідає на жоден запит, тому перед запуском колекції в Postman зніміть точки зупинки й закрийте DevTools.
+
+## Тестування в Postman
+
+1. Створіть файл, більший за ліміт фото, для перевірки `413`. У репозиторії він не зберігається:
+
+   ```bash
+   head -c 6291456 /dev/zero > postman/too-big.jpg
+   ```
+
+2. У Postman відкрийте **Settings → General → Working directory** і вкажіть корінь цього репозиторію, щоб запити знайшли файли з `postman/`.
+3. Імпортуйте `collection.json` (**Import**). Адресу сервера задає змінна колекції `baseUrl` (`http://localhost:3000`).
+4. Запустіть колекцію через **Run collection**. Папки виконуються по порядку: спершу створюються тестові речі, наприкінці вони видаляються. Кожен запит перевіряє код стану, заголовки й тіло відповіді. Очікуваний результат: усі тести проходять, пропущено лише перевірку `500`.
+5. Папка «10. Ручна перевірка: 500» перевіряє відповідь `500`. Перед нею виконайте `docker compose stop db`, після — `docker compose start db`. Коли база працює, цей тест пропускається.
+
+Колекцію можна запустити й з командного рядка через Newman:
+
+```bash
+npx newman run collection.json --working-dir .
+```
+
+## Структура проєкту
+
+```
+├── db/init.sql            скрипт ініціалізації бази (таблиця items)
+├── postman/               файли для тестів у Postman
+├── public/                HTML-форми реєстрації та пошуку
+├── src/
+│   ├── main.js            точка входу: аргументи, підключення до бази, запуск сервера
+│   ├── app.js             застосунок Express: журнал запитів, маршрути, обробка помилок
+│   ├── db.js              пул з'єднань з PostgreSQL
+│   ├── errors.js          HttpError, 404, 405, 415 і єдиний формат помилок
+│   ├── items.js           представлення речі (Item), перевірка полів, пошук за id
+│   ├── photos.js          завантаження фото (multer), перевірка типу за вмістом, файли
+│   ├── openapi.yaml       специфікація OpenAPI для Swagger UI
+│   └── routes/
+│       ├── inventory.js   /inventory, /inventory/{id}, /inventory/{id}/photo
+│       ├── search.js      /search
+│       ├── forms.js       /RegisterForm.html, /SearchForm.html
+│       └── docs.js        /docs/
+├── .env.sample            зразок налаштувань
+├── collection.json        колекція Postman
+├── compose.yaml           сервіси db і server
+├── Dockerfile             образ сервера
+├── nodemon.json           налаштування nodemon
+└── package.json           залежності; nodemon — лише в devDependencies
+```
