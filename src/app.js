@@ -1,5 +1,6 @@
 import express from 'express';
 import { notFound, errorHandler } from './errors.js';
+import { formsRouter } from './routes/forms.js';
 import { inventoryRouter } from './routes/inventory.js';
 
 // Створює застосунок Express з усіма маршрутами.
@@ -20,6 +21,7 @@ export function createApp({ photoDir }) {
   });
 
   // Маршрути
+  app.use(formsRouter());
   app.use(inventoryRouter({ photoDir }));
 
   // Жоден маршрут не підійшов — 404; будь-яка помилка — у єдиному форматі
