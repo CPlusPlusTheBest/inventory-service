@@ -1,0 +1,43 @@
+import express from 'express';
+import { pool } from '../db.js';
+import { methodNotAllowed, requireContentType } from '../errors.js';
+import { toItemJson, validateName, validateDescription } from '../items.js';
+import { uploadPhoto, savePhoto, deletePhoto } from '../photos.js';
+
+// Маршрути ресурсу «річ»: /inventory, /inventory/{id}, /inventory/{id}/photo.
+// photoDir — директорія, де лежать файли фото.
+export function inventoryRouter({ photoDir }) {
+  const router = express.Router();
+
+  // POST /inventory — реєстрація речі (тіло multipart/form-data: name, description, photo)
+  async function createItem(req, res) {
+    const name = validateName(req.body.name);
+    const description = req.body.description === undefined ? '' : validateDescription(req.body.description);
+    // Фото необов'язкове; якщо його надіслали, зберігаємо файл ще до запису в базу
+    const photo = req.file ? await savePhoto(photoDir, req.file.buffer) : null;
+    try {
+      const { rows } = await pool.query(
+        `INSERT INTO items (name, description, photo_filename, photo_mime)
+         VALUES ($1, $2, $3, $4)
+         RETURNING *`,
+        [name, description, photo?.filename ?? null, photo?.mime ?? null],
+      );
+      const item = rows[0];
+      res.status(201).location(`/inventory/${item.id}`).json(toItemJson(item, req));
+    } catch (err) {
+      // Запис у базу не вдався — видаляємо щойно збережений файл, щоб він не лишився без власника
+      if (photo) {
+        await deletePhoto(photoDir, photo.filename);
+      }
+      throw err;
+    }
+  }
+
+  // Таблиця маршрутів: для кожного шляху — дозволені методи,
+  // а останнім .all() відповідає 405 на всі інші
+  router.route('/inventory')
+    .post(requireContentType('multipart/form-data'), uploadPhoto, createItem)
+    .all(methodNotAllowed);
+
+  return router;
+}

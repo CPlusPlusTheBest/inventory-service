@@ -1,5 +1,6 @@
 import express from 'express';
 import { notFound, errorHandler } from './errors.js';
+import { inventoryRouter } from './routes/inventory.js';
 
 // Створює застосунок Express з усіма маршрутами.
 // photoDir — абсолютний шлях до директорії з фото.
@@ -18,7 +19,8 @@ export function createApp({ photoDir }) {
     next();
   });
 
-  // Тут з'являтимуться маршрути
+  // Маршрути
+  app.use(inventoryRouter({ photoDir }));
 
   // Жоден маршрут не підійшов — 404; будь-яка помилка — у єдиному форматі
   app.use(notFound);
