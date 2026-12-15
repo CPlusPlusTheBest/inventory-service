@@ -4,8 +4,8 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Command, InvalidArgumentError } from 'commander';
-import express from 'express';
 import { pool } from './db.js';
+import { createApp } from './app.js';
 
 // Перевіряє значення --port: ціле число від 1 до 65535.
 // Повертає число, бо commander передає значення як рядок.
@@ -48,10 +48,7 @@ try {
   process.exit(1);
 }
 
-const app = express();
-
-// Маршрути з'являться в Частині 3. Поки що на будь-який запит
-// Express відповідає стандартною сторінкою 404 «Cannot GET /...».
+const app = createApp({ photoDir: photoDirPath });
 
 // В Express 5 функція з app.listen отримує помилку, якщо сервер не запустився:
 // наприклад, порт уже зайнятий іншою програмою.
